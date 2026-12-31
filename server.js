@@ -17,6 +17,8 @@ const POINTS_MISS = -5; // miss a day after your start date
 // Login rate limit
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_FAILS = 10;
+// Set to 1 behind a proxy that adds X-Forwarded-For (for example Railway).
+const TRUST_PROXY = process.env.KEEPIT_TRUST_PROXY === '1';
 
 let db = loadDb();
 
@@ -140,13 +142,20 @@ function getUser(req) {
   return db.users.find((u) => u.id === userId) || null;
 }
 
-function startSession(res, user) {
+// Behind a TLS proxy (for example Railway), mark the cookie Secure.
+function cookieAttrs(req) {
+  const proto = req.headers['x-forwarded-proto'];
+  const https = typeof proto === 'string' && proto.split(',')[0].trim().toLowerCase() === 'https';
+  return TRUST_PROXY && https ? '; Secure' : '';
+}
+
+function startSession(req, res, user) {
   const token = crypto.randomBytes(24).toString('hex');
   db.sessions[token] = user.id;
   saveDb();
   res.setHeader(
     'Set-Cookie',
-    `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 90}`
+    `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${60 * 60 * 24 * 90}${cookieAttrs(req)}`
   );
 }
 
@@ -156,7 +165,7 @@ function endSession(req, res) {
     delete db.sessions[cookies.sid];
     saveDb();
   }
-  res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+  res.setHeader('Set-Cookie', `sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${cookieAttrs(req)}`);
 }
 
 function makeCode() {
@@ -173,6 +182,14 @@ function makeCode() {
 const failedLogins = new Map(); // ip -> [timestamps ms]
 
 function clientIp(req) {
+  if (TRUST_PROXY) {
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string') {
+      const parts = xff.split(',').map((s) => s.trim()).filter(Boolean);
+      // The nearest proxy adds the last entry. A client can fake earlier entries.
+      if (parts.length) return parts[parts.length - 1];
+    }
+  }
   return req.socket.remoteAddress || 'unknown';
 }
 
@@ -352,7 +369,7 @@ async function handleApi(req, res, pathname) {
     };
     db.users.push(user);
     clearLoginFails(clientIp(req));
-    startSession(res, user);
+    startSession(req, res, user);
     return send(res, 200, { ok: true });
   }
 
@@ -370,7 +387,7 @@ async function handleApi(req, res, pathname) {
       return send(res, 401, { error: 'Wrong username or password.' });
     }
     clearLoginFails(ip);
-    startSession(res, user);
+    startSession(req, res, user);
     return send(res, 200, { ok: true });
   }
 
@@ -530,7 +547,7 @@ async function handleApi(req, res, pathname) {
     }
     db.users = db.users.filter((u) => u.id !== user.id);
     saveDb();
-    res.setHeader('Set-Cookie', 'sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+    res.setHeader('Set-Cookie', `sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${cookieAttrs(req)}`);
     return send(res, 200, { ok: true });
   }
 
