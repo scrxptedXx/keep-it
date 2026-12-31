@@ -29,8 +29,6 @@ Open http://127.0.0.1:3456 in a browser.
 
 If a friend joins from another computer or phone, the app must run on an address they can reach. See [Deploy](#deploy).
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/scrxptedXx/keep-it)
-
 ## Settings
 
 Each request from the browser sends the user's local date. The day boundary is therefore the user's own midnight, not the server's.
@@ -61,23 +59,32 @@ The tests start their own server on a free port with a temporary data file. They
 
 The app is one Node process. It keeps all data in the JSON file at `KEEPIT_DATA`. It does not need a database.
 
-### Render (Blueprint)
+### Railway (free)
 
-Render can read `render.yaml` and create the service for you. The file sets:
+Railway can host the app for $0. The Free plan needs no credit card. It gives $5 of usage each month, up to 0.5 GB RAM, and one 0.5 GB volume that keeps the data file.
 
-- runtime `node`, start command `node server.js`
-- `HOST=0.0.0.0`, `KEEPIT_PORT=10000` (Render's default port), `KEEPIT_DATA=/var/data/data.json`
-- a 1 GB persistent disk at `/var/data`
+1. Create a free Railway account at <https://railway.com> (GitHub or email) and install the Railway CLI (<https://docs.railway.com/guides/cli>).
+2. In this folder, run:
 
-Steps:
+```bash
+railway login
+railway init --name keep-it
+railway volume add --mount-path /data
+railway variables --set "HOST=0.0.0.0" --set "KEEPIT_PORT=8080" --set "KEEPIT_DATA=/data/data.json"
+railway up
+railway domain --port 8080
+```
 
-1. Put this project in a Git repository on GitHub, GitLab or Bitbucket.
-2. In Render, click **New** → **Blueprint** and pick the repository, or open the Deploy to Render button above.
-3. Check the plan and click **Apply**. Render creates the service and the disk.
+`railway domain` prints the public address, like `https://keep-it-production-xxxx.up.railway.app`. Open that address and send it to your friends.
 
-**Cost:** a persistent disk needs a paid instance type. Free web services cannot use disks. The Blueprint uses `plan: 0.5c-512mb`, Render's smallest paid plan. Without a disk, the data file is lost on each deploy and restart. A disk-backed service runs as one instance only and has a short stop-start gap during deploys. That is fine for a friends' league.
+What you should know:
 
-Render also sets a `PORT` variable. This app ignores it and reads `KEEPIT_PORT` instead, so the Blueprint sets `KEEPIT_PORT=10000`.
+- `railway.toml` tells Railway to build with Railpack, run `node server.js` and check `/api/health`.
+- `.railwayignore` keeps the Dockerfile and tests out of the upload. Railway runs the app as root, so the volume at `/data` is writable. The Docker image runs as the unprivileged `node` user, which cannot write to a Railway volume.
+- Railway sets `PORT=8080`. The app reads `KEEPIT_PORT` instead, so set `KEEPIT_PORT=8080` as shown above.
+- On the Free plan, the service sleeps after 5-10 minutes with no outbound traffic and wakes on the next request. The data file stays on the volume. If the first visit fails, wait a few seconds and reload.
+- New Railway accounts start on a 30-day trial. When the trial ends, the service stops. Open <https://railway.com/workspace/plans>, click **Downgrade to Free** and deploy again. You do not need a card. The Free plan has no end date.
+- If the $5 monthly usage credit runs out, the service stops until the next month. The volume keeps the data.
 
 ### Docker
 

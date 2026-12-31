@@ -1,0 +1,10 @@
+# Files that `railway up` should not upload.
+# Leave out the Dockerfile so Railway builds with Railpack and runs as root:
+# the Railway volume at /data is owned by root, and the Docker image runs as
+# the unprivileged `node` user.
+Dockerfile
+.dockerignore
+.freebuff
+test
+data.json
+*.log
