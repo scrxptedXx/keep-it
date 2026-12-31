@@ -44,6 +44,7 @@ Each request from the browser sends the user's local date. The day boundary is t
 | `KEEPIT_PORT` | `3456` | Port the server listens on. |
 | `HOST` | `127.0.0.1` | Network address to bind. Use `0.0.0.0` on a server or in Docker. |
 | `KEEPIT_DATA` | `./data.json` | Path to the JSON data file. |
+| `KEEPIT_TRUST_PROXY` | off | Set to `1` behind a proxy that adds `X-Forwarded-For` (like Railway). The app then takes the visitor address from that header for the login limit, and marks the session cookie `Secure` when `X-Forwarded-Proto` is `https`. |
 
 The data file is a single local JSON file. Run only one server instance against it. Two servers that share the same file will overwrite each other's changes.
 
@@ -71,7 +72,7 @@ railway login
 railway init --name keep-it
 railway add --service keep-it
 railway volume add --mount-path /data
-railway variable set --skip-deploys "HOST=0.0.0.0" "KEEPIT_PORT=8080" "KEEPIT_DATA=/data/data.json"
+railway variable set --skip-deploys "HOST=0.0.0.0" "KEEPIT_PORT=8080" "KEEPIT_DATA=/data/data.json" "KEEPIT_TRUST_PROXY=1"
 railway up -y
 railway domain --port 8080
 ```
@@ -85,8 +86,10 @@ What you should know:
 - Railway builds the app with Railpack. Railpack reads `package.json` and runs `npm start`, which is `node server.js`.
 - `.railwayignore` keeps the Dockerfile and tests out of the upload. Railway runs the app as root, so the volume at `/data` is writable. Do not deploy the Dockerfile to Railway: the image runs as the unprivileged `node` user, which cannot write to a Railway volume.
 - Railway sets `PORT=8080`. The app reads `KEEPIT_PORT` instead, so set `KEEPIT_PORT=8080` as shown above.
+- `KEEPIT_TRUST_PROXY=1` tells the app it is behind Railway's proxy. The login limit then uses the real visitor address, and the session cookie gets the `Secure` flag on HTTPS.
+- To ship a later change, run `railway up -y` again in this folder. The Railway service gets a local upload, not a GitHub link, so a GitHub commit alone does not redeploy it.
 - On the Free plan, the service sleeps after 5-10 minutes with no outbound traffic and wakes on the next request. The data file stays on the volume. If the first visit fails, wait a few seconds and reload.
-- New Railway accounts start on a 30-day trial. When the trial ends, the service stops. Open <https://railway.com/workspace/plans>, click **Downgrade to Free** and deploy again. You do not need a card. The Free plan has no end date.
+- New Railway accounts start on a 30-day trial, with no sleep. When the trial ends, the service stops. Open <https://railway.com/workspace/plans>, click **Downgrade to Free** and confirm. You do not need a card. If the service does not come back by itself, run `railway up -y` again. The Free plan has no end date.
 - If the $5 monthly usage credit runs out, the service stops until the next month. The volume keeps the data.
 
 ### Docker
@@ -102,4 +105,4 @@ Open http://127.0.0.1:3456. The named volume `keepit-data` keeps the data file a
 
 - Accounts are local to one server. There is no email or password reset; a forgotten password cannot be recovered.
 - The app has no camera or photo proof. Friends trust each other's check-ins.
-- Passwords are hashed with scrypt. Login has a rate limit: after 10 wrong tries in 10 minutes from one address, login is blocked for a while.
+- Passwords are hashed with scrypt. Login has a rate limit: after 10 wrong tries in 10 minutes from one address, login is blocked for a while. Behind a proxy, set `KEEPIT_TRUST_PROXY=1` so the limit sees the real address and not the proxy's.

@@ -40,10 +40,10 @@ function freePort() {
   });
 }
 
-function startServer(port, dataFile) {
+function startServer(port, dataFile, extraEnv = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SERVER], {
-      env: { ...process.env, KEEPIT_PORT: String(port), KEEPIT_DATA: dataFile, HOST: '127.0.0.1' },
+      env: { ...process.env, KEEPIT_PORT: String(port), KEEPIT_DATA: dataFile, HOST: '127.0.0.1', ...extraEnv },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -85,12 +85,12 @@ function stopServer(child) {
   });
 }
 
-async function withServer(fn, seed) {
+async function withServer(fn, seed, extraEnv) {
   const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'keepit-test-'));
   const dataFile = path.join(dir, 'data.json');
   if (seed) fs.writeFileSync(dataFile, JSON.stringify(seed, null, 2));
-  const child = await startServer(port, dataFile);
+  const child = await startServer(port, dataFile, extraEnv);
   try {
     await fn({ base: `http://127.0.0.1:${port}`, dataFile });
   } finally {
@@ -482,4 +482,35 @@ test('rate limit: failed logins are blocked after 10 tries in the window', async
     assert.equal(blocked.status, 429);
     assert.equal(blocked.data.error, 'Too many tries. Wait a few minutes.');
   });
+});
+
+test('trusted proxy: limiter uses the last X-Forwarded-For entry and HTTPS cookies are Secure', async () => {
+  await withServer(
+    async ({ base }) => {
+      // Register through a TLS proxy: the session cookie must be Secure.
+      const reg = await fetch(base + '/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https' },
+        body: JSON.stringify({ username: 'pete', password: 'secret5' }),
+      });
+      assert.equal(reg.status, 200);
+      assert.match(reg.headers.getSetCookie().join(';'), /;\s*Secure/i);
+
+      // Ten wrong tries behind one client address (the last XFF entry) block that address.
+      const c = client(base);
+      const viaProxy = (ip, spoof) => ({ 'X-Forwarded-For': `${spoof}, ${ip}` });
+      for (let i = 0; i < 10; i++) {
+        const r = await c.call('POST', '/api/login', { username: 'pete', password: 'wrong-pw' }, viaProxy('198.51.100.7', '10.0.0.' + i));
+        assert.equal(r.status, 401);
+      }
+      const blocked = await c.call('POST', '/api/login', { username: 'pete', password: 'secret5' }, viaProxy('198.51.100.7', '10.0.0.99'));
+      assert.equal(blocked.status, 429);
+
+      // Another client address is not blocked, even with a faked first XFF entry.
+      const other = await c.call('POST', '/api/login', { username: 'pete', password: 'secret5' }, viaProxy('198.51.100.8', '198.51.100.7'));
+      assert.equal(other.status, 200);
+    },
+    undefined,
+    { KEEPIT_TRUST_PROXY: '1' }
+  );
 });
