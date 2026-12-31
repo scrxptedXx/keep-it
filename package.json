@@ -1,0 +1,11 @@
+{
+  "name": "keep-it",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A competitive resolution league. Set one goal, check in daily, beat your friends.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/"
+  }
+}

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: keep-it
+    runtime: node
+    # Persistent disks need a paid instance type. 0.5c-512mb is the smallest
+    # paid web plan (older name: starter). Change this if you prefer another plan.
+    plan: 0.5c-512mb
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: KEEPIT_PORT
+        value: 10000
+      - key: KEEPIT_DATA
+        value: /var/data/data.json
+    disk:
+      name: keep-it-data
+      mountPath: /var/data
+      sizeGB: 1
