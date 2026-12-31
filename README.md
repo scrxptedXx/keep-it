@@ -69,18 +69,21 @@ Railway can host the app for $0. The Free plan needs no credit card. It gives $5
 ```bash
 railway login
 railway init --name keep-it
+railway add --service keep-it
 railway volume add --mount-path /data
-railway variables --set "HOST=0.0.0.0" --set "KEEPIT_PORT=8080" --set "KEEPIT_DATA=/data/data.json"
-railway up
+railway variable set --skip-deploys "HOST=0.0.0.0" "KEEPIT_PORT=8080" "KEEPIT_DATA=/data/data.json"
+railway up -y
 railway domain --port 8080
 ```
 
 `railway domain` prints the public address, like `https://keep-it-production-xxxx.up.railway.app`. Open that address and send it to your friends.
 
+On Windows with Git Bash, put `MSYS_NO_PATHCONV=1` before the `railway volume add` and `railway variable set` commands. Without it, Git Bash changes `/data` into a Windows path.
+
 What you should know:
 
-- `railway.toml` tells Railway to build with Railpack, run `node server.js` and check `/api/health`.
-- `.railwayignore` keeps the Dockerfile and tests out of the upload. Railway runs the app as root, so the volume at `/data` is writable. The Docker image runs as the unprivileged `node` user, which cannot write to a Railway volume.
+- Railway builds the app with Railpack. Railpack reads `package.json` and runs `npm start`, which is `node server.js`.
+- `.railwayignore` keeps the Dockerfile and tests out of the upload. Railway runs the app as root, so the volume at `/data` is writable. Do not deploy the Dockerfile to Railway: the image runs as the unprivileged `node` user, which cannot write to a Railway volume.
 - Railway sets `PORT=8080`. The app reads `KEEPIT_PORT` instead, so set `KEEPIT_PORT=8080` as shown above.
 - On the Free plan, the service sleeps after 5-10 minutes with no outbound traffic and wakes on the next request. The data file stays on the volume. If the first visit fails, wait a few seconds and reload.
 - New Railway accounts start on a 30-day trial. When the trial ends, the service stops. Open <https://railway.com/workspace/plans>, click **Downgrade to Free** and deploy again. You do not need a card. The Free plan has no end date.
